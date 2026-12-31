@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>eufyMake CraftKit Web · 跨平台印前伴侣（macOS / Windows / iPad 通用）</title>
+  <link rel="icon" type="image/png" href="./favicon.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="ck-header">
+    <div class="ck-brand">
+      <img class="ck-logo-img" src="./favicon.png" alt="CraftKit" width="34" height="34" />
+      <div>
+        <div class="ck-title">eufyMake CraftKit <span class="ck-tag">Web 离线伴侣</span></div>
+        <div class="ck-sub" data-i18n="sub">零安装 · 100% 浏览器本地计算不上传图片 · 支持 macOS / Windows / iPad</div>
+      </div>
+    </div>
+    <nav class="ck-tabs" role="tablist">
+      <button type="button" class="ck-tab on" data-tab="trim" data-i18n="t_trim">去杂裁边</button>
+      <button type="button" class="ck-tab" data-tab="eraser" data-i18n="t_eraser">魔术抠底</button>
+      <button type="button" class="ck-tab" data-tab="bleed" data-i18n="t_bleed">微出血 &amp; DPI</button>
+      <button type="button" class="ck-tab" data-tab="psd" data-i18n="t_psd">PSD 分层拆图</button>
+      <button type="button" class="ck-tab" data-tab="relief" data-i18n="t_relief">高度图精修</button>
+    </nav>
+    <div class="ck-head-acts">
+      <div class="ck-bg-swatches" title="背景替换（不影响导出透明通道）">
+        <button type="button" class="sw on" data-bg="checker" title="PS 浅棋盘格"></button>
+        <button type="button" class="sw" data-bg="white" title="纯白"></button>
+        <button type="button" class="sw" data-bg="dark" title="深灰（看白边）"></button>
+        <button type="button" class="sw" data-bg="black" title="纯黑（查白墨杂点）"></button>
+        <button type="button" class="sw" data-bg="green" title="绿幕绿（抠图/白边反显）"></button>
+        <button type="button" class="sw" data-bg="peach" title="桃粉色（浅色/深边反显）"></button>
+      </div>
+      <button type="button" class="ck-lang" id="btn-lang">EN</button>
+    </div>
+  </header>
+
+  <main class="ck-main">
+    <!-- ========== 1. 去杂裁边 ========== -->
+    <section class="ck-pane on" id="pane-trim">
+      <aside class="ck-side">
+        <div class="ck-card">
+          <div class="ck-h">导入透明图（支持批量）</div>
+          <label class="ck-drop" id="trim-drop">
+            <b>点击选择 或 拖入 PNG / WebP</b>
+            <span>自动识别透明空边与角落白墨残渣</span>
+            <input type="file" id="trim-file" accept="image/png,image/webp,image/jpeg" multiple hidden />
+          </label>
+          <div class="ck-list" id="trim-list"></div>
+        </div>
+        <div class="ck-card">
+          <div class="ck-h">清理与裁边</div>
+          <div class="ck-stat" id="trim-stat">拖入图片后自动检测多余空边与孤立杂点。</div>
+          <div class="ck-row">
+            <button type="button" class="ck-btn pri" id="trim-go-both" disabled>去杂并裁紧</button>
+            <button type="button" class="ck-btn" id="trim-go-crop" disabled>仅裁空边</button>
+          </div>
+          <div class="ck-row">
+            <button type="button" class="ck-btn" id="trim-go-dust" disabled>仅清杂点</button>
+            <button type="button" class="ck-btn" id="trim-dl-one" disabled>下载当前 PNG</button>
+          </div>
+          <div class="ck-row">
+            <button type="button" class="ck-btn ok" id="trim-dl-zip" hidden>打包下载全部 (.zip)</button>
+          </div>
+          <details class="ck-adv">
+            <summary>裁边参数</summary>
+            <div class="ck-field"><span>透明阈值</span><input type="range" id="trim-thr" min="4" max="48" value="14" /><b id="trim-thr-v">14</b></div>
+            <div class="ck-field"><span>保留留白</span>
+              <div class="ck-segs">
+                <button type="button" class="ck-seg on" data-tpad="0">0px</button>
+                <button type="button" class="ck-seg" data-tpad="2">2px</button>
+                <button type="button" class="ck-seg" data-tpad="4">4px</button>
+              </div>
+            </div>
+            <div class="ck-field"><span>导出 DPI</span>
+              <select id="trim-dpi">
+                <option value="300" selected>300 DPI</option>
+                <option value="600">600 DPI</option>
+                <option value="1200">1200 DPI</option>
+              </select>
+            </div>
+          </details>
+        </div>
+      </aside>
+      <div class="ck-stage">
+        <div class="ck-stage-top">
+          <span id="trim-stage-info">预览区 · 红虚线 = 原图边框 · 绿实线 = 实边裁切框</span>
+        </div>
+        <div class="ck-canvas-wrap bg-checker" id="trim-wrap">
+          <canvas id="trim-cv"></canvas>
+          <div class="ck-empty" id="trim-empty">把 PNG / WebP 拖到这里开始检测实边与杂点</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 2. 魔术抠底 ========== -->
+    <section class="ck-pane" id="pane-eraser">
+      <aside class="ck-side">
+        <div class="ck-card">
+          <div class="ck-h">载入图片</div>
+          <label class="ck-drop" id="er-drop">
+            <b>点击选择 或 拖入图片</b>
+            <span>点击画面任意色块即可按容差抠透明</span>
+            <input type="file" id="er-file" accept="image/*" hidden />
+          </label>
+        </div>
+        <div class="ck-card">
+          <div class="ck-h">魔术橡皮参数</div>
+          <div class="ck-field"><span>容差</span><input type="range" id="er-tol" min="0" max="120" value="28" /><b id="er-tol-v">28</b></div>
+          <div class="ck-field"><span>羽化</span><input type="range" id="er-feather" min="0" max="4" value="1" /><b id="er-feather-v">1px</b></div>
+          <label class="ck-chk"><input type="checkbox" id="er-contig" checked /> 仅清除相连区域（不误伤内部同色）</label>
+          <div class="ck-row">
+            <button type="button" class="ck-btn" id="er-undo" disabled>撤销 (0)</button>
+            <button type="button" class="ck-btn" id="er-reset" disabled>还原原图</button>
+          </div>
+          <div class="ck-row">
+            <button type="button" class="ck-btn pri" id="er-dl" disabled>导出透明 PNG</button>
+          </div>
+          <div class="ck-tip">建议切右上角「深灰 / 纯黑 / 绿幕绿 / 桃粉色」背景，一眼查出没抠干净的白边或暗边毛刺。</div>
+        </div>
+      </aside>
+      <div class="ck-stage">
+        <div class="ck-stage-top">
+          <span id="er-stage-info">单击画布任意背景区域即可抠除 · 滚轮可缩放查看边缘</span>
+          <button type="button" class="ck-mini" id="er-fit">适应窗口</button>
+        </div>
+        <div class="ck-canvas-wrap bg-checker" id="er-wrap">
+          <canvas id="er-cv" style="cursor:crosshair"></canvas>
+          <div class="ck-empty" id="er-empty">拖入需要去背景的图片，点一下背景即透明</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 3. 微出血 & DPI ========== -->
+    <section class="ck-pane" id="pane-bleed">
+      <aside class="ck-side">
+        <div class="ck-card">
+          <div class="ck-h">载入待印图案</div>
+          <label class="ck-drop" id="bl-drop">
+            <b>点击选择 或 拖入 PNG / JPG</b>
+            <span>按实体毫米尺寸加无损微出血并写入标准 DPI</span>
+            <input type="file" id="bl-file" accept="image/*" hidden />
+          </label>
+        </div>
+        <div class="ck-card">
+          <div class="ck-h">目标实物尺寸与微出血</div>
+          <div class="ck-grid2">
+            <label class="ck-inp"><span>宽 (mm)</span><input type="number" id="bl-w" value="60" min="1" max="500" step="0.1" /></label>
+            <label class="ck-inp"><span>高 (mm)</span><input type="number" id="bl-h" value="60" min="1" max="500" step="0.1" /></label>
+          </div>
+          <label class="ck-chk"><input type="checkbox" id="bl-lock" checked /> 锁定原图长宽比</label>
+          <div class="ck-field"><span>输出 DPI</span>
+            <select id="bl-dpi">
+              <option value="300">300 DPI（常规）</option>
+              <option value="600" selected>600 DPI（精细推荐）</option>
+              <option value="1200">1200 DPI（超精微字）</option>
+            </select>
+          </div>
+          <div class="ck-field"><span>微出血</span>
+            <div class="ck-segs">
+              <button type="button" class="ck-seg" data-bmm="-0.2">−0.2</button>
+              <button type="button" class="ck-seg" data-bmm="0">0mm</button>
+              <button type="button" class="ck-seg on" data-bmm="0.2">+0.2</button>
+              <button type="button" class="ck-seg" data-bmm="0.5">+0.5</button>
+              <button type="button" class="ck-seg" data-bmm="1.0">+1.0</button>
+            </div>
+          </div>
+          <div class="ck-field"><span>扩边方式</span>
+            <select id="bl-mode">
+              <option value="scale" selected>等比微扩（不裁构图，推荐）</option>
+              <option value="extend">边缘延色扩边（不放大主体）</option>
+            </select>
+          </div>
+          <div class="ck-stat" id="bl-stat">导出 PNG 自带 pHYs 物理 DPI 标记，拖进 eufyMake Studio 直接按精确毫米尺寸落图。</div>
+          <div class="ck-row">
+            <button type="button" class="ck-btn pri" id="bl-dl" disabled>导出精确毫米 PNG</button>
+          </div>
+        </div>
+      </aside>
+      <div class="ck-stage">
+        <div class="ck-stage-top">
+          <span id="bl-stage-info">预览区 · 绿色虚线 = 实物成品裁切/边缘线</span>
+        </div>
+        <div class="ck-canvas-wrap bg-checker" id="bl-wrap">
+          <canvas id="bl-cv"></canvas>
+          <div class="ck-empty" id="bl-empty">拖入图案即可预览毫米级微出血与导出标准 DPI PNG</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 4. PSD 离线分层拆图 ========== -->
+    <section class="ck-pane" id="pane-psd">
+      <aside class="ck-side">
+        <div class="ck-card">
+          <div class="ck-h">免装 PS 离线拆分层</div>
+          <label class="ck-drop" id="psd-drop">
+            <b>点击选择 或 拖入 .PSD 文件</b>
+            <span>纯浏览器解析独立图层、透明度与描边/投影效果</span>
+            <input type="file" id="psd-file" accept=".psd,application/octet-stream" hidden />
+          </label>
+          <label class="ck-chk"><input type="checkbox" id="psd-fx" checked /> 离线渲染图层效果（描边 / 投影 / 渐变）</label>
+          <label class="ck-chk"><input type="checkbox" id="psd-hidden" /> 包含隐藏图层</label>
+          <div class="ck-field"><span>导出对齐</span>
+            <select id="psd-align">
+              <option value="full" selected>同画布尺寸（拖入 Studio 居中即精确对齐）</option>
+              <option value="tight">各层独立实边尺寸</option>
+            </select>
+          </div>
+          <div class="ck-stat" id="psd-stat">支持常规 8 位 RGB / 灰度 PSD，macOS / iPad 无需安装 Photoshop。</div>
+          <div class="ck-row">
+            <button type="button" class="ck-btn pri" id="psd-dl-zip" disabled>打包下载已选图层 (.zip)</button>
+          </div>
+        </div>
+      </aside>
+      <div class="ck-stage">
+        <div class="ck-stage-top">
+          <span id="psd-stage-info">解析后的独立图层将显示在此（可单张下载或勾选打包）</span>
+        </div>
+        <div class="ck-psd-grid bg-checker" id="psd-grid">
+          <div class="ck-empty" id="psd-empty">拖入 .PSD 文件，自动拆成可直接拖进 eufyMake Studio 的独立 PNG 图层</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 5. 高度图精修与 3D 光照预览 ========== -->
+    <section class="ck-pane" id="pane-relief">
+      <aside class="ck-side">
+        <div class="ck-card">
+          <div class="ck-h">载入高度图 / 彩图</div>
+          <label class="ck-drop" id="rf-drop">
+            <b>点击选择 或 拖入灰度高度图 PNG</b>
+            <span>支持实时 3D 斜光照预览、平滑去 8-bit 阶梯层纹</span>
+            <input type="file" id="rf-file" accept="image/*" hidden />
+          </label>
+          <div class="ck-row" style="margin-top:6px">
+            <label class="ck-btn" style="text-align:center;cursor:pointer">叠加彩图参考<input type="file" id="rf-color" accept="image/*" hidden /></label>
+            <button type="button" class="ck-btn" id="rf-clr-color" disabled>清除彩图</button>
+          </div>
+        </div>
+        <div class="ck-card">
+          <div class="ck-h">浮雕参数与实印平滑</div>
+          <div class="ck-field"><span>目标厚度</span><input type="range" id="rf-mm" min="0.5" max="5.0" step="0.1" value="2.5" /><b id="rf-mm-v">2.5mm</b></div>
+          <div class="ck-field"><span>去阶梯平滑</span><input type="range" id="rf-smooth" min="0" max="6" step="1" value="2" /><b id="rf-smooth-v">2</b></div>
+          <div class="ck-field"><span>立体曲线</span><input type="range" id="rf-gamma" min="0.5" max="2.0" step="0.05" value="1.0" /><b id="rf-gamma-v">1.00</b></div>
+          <div class="ck-field"><span>光照角度</span><input type="range" id="rf-light" min="0" max="360" step="5" value="135" /><b id="rf-light-v">135°</b></div>
+          <label class="ck-chk"><input type="checkbox" id="rf-inv" /> 反转凹凸方向</label>
+          <div class="ck-row">
+            <div class="ck-segs" style="width:100%">
+              <button type="button" class="ck-seg on" data-rview="shaded">3D 斜光预览</button>
+              <button type="button" class="ck-seg" data-rview="gray">纯灰度高度</button>
+              <button type="button" class="ck-seg" data-rview="heat">高度热力图</button>
+            </div>
+          </div>
+          <div class="ck-row">
+            <button type="button" class="ck-btn pri" id="rf-dl" disabled>导出平滑高度图 PNG</button>
+          </div>
+        </div>
+      </aside>
+      <div class="ck-stage">
+        <div class="ck-stage-top">
+          <span id="rf-stage-info">实时斜光法线预览（模拟 UV 白墨堆高质感，排查锯齿与梯田层纹）</span>
+        </div>
+        <div class="ck-canvas-wrap bg-dark" id="rf-wrap">
+          <canvas id="rf-cv"></canvas>
+          <div class="ck-empty" id="rf-empty">拖入灰度高度图 PNG 即可实时预览立体光影与去层纹</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="ck-toast" id="ck-toast"></div>
+  <script src="./psd-worker-data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

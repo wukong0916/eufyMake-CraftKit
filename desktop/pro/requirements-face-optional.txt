@@ -1,0 +1,6 @@
+# CraftKit Pro — Optional Portrait Face-Protection Add-on
+# LICENSE NOTICE: `ultralytics` is distributed under AGPL-3.0 (or a commercial Ultralytics license).
+# CraftKit Pro works without this file (portrait relief automatically skips YOLO face refinement).
+# Only install if you accept AGPL-3.0 terms:
+#   pip install -r requirements-face-optional.txt
+ultralytics>=8.2.0

@@ -1,0 +1,16 @@
+# CraftKit Pro — Base Local NVIDIA GPU Vision Engine dependencies (Permissive Licenses)
+# 1) Install CUDA PyTorch first: https://pytorch.org/get-started/locally/
+#    e.g. pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+# 2) Then: pip install -r requirements.txt
+# 3) Optional AGPL-3.0 face detection (ultralytics): see requirements-face-optional.txt
+numpy>=1.26.0
+opencv-python>=4.9.0
+Pillow>=10.0.0
+scipy>=1.11.0
+scikit-image>=0.22.0
+spandrel>=0.4.0
+onnxruntime-gpu>=1.18.0
+transformers>=4.44.0
+diffusers>=0.30.0
+accelerate>=0.33.0
+huggingface-hub>=0.24.0
