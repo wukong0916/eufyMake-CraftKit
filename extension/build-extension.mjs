@@ -82,7 +82,7 @@ export function buildExtension() {
     manifest_version: 3,
     name: 'eufyMake CraftKit - Official Web Editor Companion',
     short_name: 'CraftKit Web',
-    version: '1.0.0',
+    version: '1.0.1',
     description: 'Zero-hardware pre-press & canvas productivity suite for the official MakeItReal / eufyMake Web 2D Editor (9 pure-frontend plugins + Anko Live2D).',
     minimum_chrome_version: '111',
     icons: {

@@ -359,14 +359,23 @@
   /* --------------------------------------------------------------- toast */
   function toast(text, ms) {
     if (disposed || /^(魔术擦除|线稿工坊|高清导出)已就绪：/.test(text)) return;
-    ensureHost();
-    var box = host.shadow && host.shadow.querySelector('#em-toast');
+    var box = document.getElementById('em-global-toast-top');
+    if (!box && document.body) {
+      box = document.createElement('div');
+      box.id = 'em-global-toast-top';
+      box.style.cssText = 'position:fixed;left:50%;bottom:64px;transform:translateX(-50%) translateY(6px);padding:8px 16px;border-radius:10px;background:rgba(15,23,42,.94);color:#fff;font:500 12.5px/1.45 "Microsoft YaHei",system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.28);opacity:0;transition:opacity .18s,transform .18s;z-index:2147483640;pointer-events:none;max-width:min(520px,90vw);text-align:center;';
+      document.body.appendChild(box);
+    }
     if (!box) return;
     box.textContent = text;
-    box.classList.add('on');
+    box.style.opacity = '1';
+    box.style.transform = 'translateX(-50%) translateY(0)';
     clearTimeout(box.__t);
     deferred.delete(box.__t);
-    box.__t = later(function () { box.classList.remove('on'); }, ms || 2200);
+    box.__t = later(function () {
+      box.style.opacity = '0';
+      box.style.transform = 'translateX(-50%) translateY(6px)';
+    }, ms || 2600);
   }
 
   /* ------------------------------------------------------------------ UI */
@@ -2182,6 +2191,8 @@
     if (host.unbindDock) host.unbindDock();
     if (host.drag) host.drag.destroy();
     if (host.root) host.root.remove();
+    var topToast = document.getElementById('em-global-toast-top');
+    if (topToast) topToast.remove();
     host.root = host.shadow = host.panel = host.rows = host.diag = host.log = host.ui = host.drag = host.unbindEsc = host.unbindDock = null;
     host.open = false;
     if (window.__EM_BRIDGE_DISPATCH__ === dispatch) window.__EM_BRIDGE_DISPATCH__ = null;

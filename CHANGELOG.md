@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.1 — Bugfix Patch
+
+### Fixes
+- **Real-Edge Snap & Dust Trim (`tight-bounds.js`)**: Fixed manual trim buttons (`去杂并裁紧` / `仅裁空边`) staying greyed out on precision parts with narrow transparent borders (e.g. `8–20px` / `<2.5%` margins) by separating `canTrim` (`≥2px` real empty margin) from the `2.5%/3.5%` auto-popup threshold, removing `+extra` over-padding on full-res bounding boxes, lowering ghost-alpha detection to `>0` pixels, and displaying exact trimmable pixel + mm counts.
+- **Toast Layering (`em-plugin-runtime.js`)**: Elevated global `EM.toast()` into a top-level `#em-global-toast-top` container (`z-index: 2147483640`, cleaned on dispose) so feedback and error hints are never hidden underneath open floating/docked plugin panels (`z-index: 2147483085–2147483118`).
+- **Precision Registration Align (`snap-align.js`)**: Fixed `fetchVisionJson()` discarding structured JSON `{ ok: false, error }` responses on non-2xx bridge replies (which falsely showed "二次套印需本地视觉引擎" even when the local GPU vision engine was running and returning a blank-substrate rejection), separated `401/403` auth errors from offline bridge errors, and mirrored diagnostic errors into the panel's inline `diagNote` bar.
+- **MV3 Extension (`extension/`)**: Rebuilt `extension/dist/` (`v1.0.1`) with all three fixes included.
+
 ## v1.0.0 — Initial Public Open-Source Release
 
 ### Core Desktop Plugin Suite (Lite — Zero GPU, Zero Python)

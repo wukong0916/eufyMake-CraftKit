@@ -308,18 +308,18 @@
 
     const inv = 1 / scale;
     const pad = Math.max(0, padPx | 0);
-    const extra = scale < 0.999 ? Math.ceil(inv) : 0;
 
     function toFullBox(lx0, ly0, lx1, ly1) {
       const bx0 = Math.max(0, Math.floor(lx0 * inv) - pad);
       const by0 = Math.max(0, Math.floor(ly0 * inv) - pad);
-      const bx1 = Math.min(srcW - 1, Math.ceil((lx1 + 1) * inv) - 1 + extra + pad);
-      const by1 = Math.min(srcH - 1, Math.ceil((ly1 + 1) * inv) - 1 + extra + pad);
+      const bx1 = Math.min(srcW - 1, Math.ceil((lx1 + 1) * inv) - 1 + pad);
+      const by1 = Math.min(srcH - 1, Math.ceil((ly1 + 1) * inv) - 1 + pad);
       const bcw = Math.max(1, bx1 - bx0 + 1);
       const bch = Math.max(1, by1 - by0 + 1);
       const wr = bcw / srcW, hr = bch / srcH, savedArea = 1 - wr * hr;
+      const canTrim = (bcw < srcW || bch < srcH) && (srcW - bcw >= 2 || srcH - bch >= 2);
       const isWasted = (wr < 0.975 || hr < 0.975 || savedArea > 0.035) && (bcw < srcW - 2 || bch < srcH - 2);
-      return { srcW, srcH, x0: bx0, y0: by0, cw: bcw, ch: bch, wRatio: wr, hRatio: hr, areaSaved: savedArea, wasted: isWasted };
+      return { srcW, srcH, x0: bx0, y0: by0, cw: bcw, ch: bch, wRatio: wr, hRatio: hr, areaSaved: savedArea, canTrim, wasted: isWasted };
     }
 
     const cleanBox = toFullBox(minX, minY, maxX, maxY);
@@ -382,6 +382,7 @@
 
     return {
       empty: false,
+      canTrim: cleanBox.canTrim,
       wasted: cleanBox.wasted,
       srcW, srcH,
       x0: cleanBox.x0, y0: cleanBox.y0, cw: cleanBox.cw, ch: cleanBox.ch,
@@ -389,7 +390,7 @@
       rawBox,
       dustCount,
       ghostPx,
-      hasGhostAlpha: ghostPx > 16,
+      hasGhostAlpha: ghostPx > 0,
       keepMask: dustCount > 0 ? keep : null,
       maskW: sw, maskH: sh,
       innerBox,
@@ -1181,9 +1182,10 @@
       ? box.rawBox
       : (mode === 'dustOnly' ? { srcW: src.w, srcH: src.h, x0: 0, y0: 0, cw: src.w, ch: src.h, wasted: false } : box);
 
-    if (mode === 'trimOnly' && !cropBox.wasted) return { skipped: true, reason: '画幅四周已无纯透明空边' };
+    const cropHasTrim = !!(cropBox.canTrim || cropBox.wasted);
+    if (mode === 'trimOnly' && !cropHasTrim) return { skipped: true, reason: '画幅四周已无纯透明空边' };
     if (mode === 'dustOnly' && !box.dustCount && !box.hasGhostAlpha) return { skipped: true, reason: '未检测到孤立杂点或低透明度白墨毛刺' };
-    if (mode === 'cleanTrim' && !cropBox.wasted && !box.dustCount && !box.hasGhostAlpha) return { skipped: true, reason: '图层干净且已紧贴实边' };
+    if (mode === 'cleanTrim' && !cropHasTrim && !box.dustCount && !box.hasGhostAlpha) return { skipped: true, reason: '图层干净且已紧贴实边' };
 
     let origColorUrl = src.origSrc;
     if (!origColorUrl || !origColorUrl.startsWith('data:')) {
@@ -1483,7 +1485,7 @@
           const w = el && (el.naturalWidth || el.width), h = el && (el.naturalHeight || el.height);
           if (!w || !h) continue;
           const b = analyzeAlphaBounds(el, w, h, S.alphaThr, S.padPx);
-          if (!b.empty && (b.wasted || b.dustCount > 0)) cnt++;
+          if (!b.empty && (b.canTrim || b.wasted || b.dustCount > 0 || b.hasGhostAlpha)) cnt++;
         } catch (_) {}
       }
       H.batchCount = cnt;
@@ -2047,10 +2049,10 @@
     q('p-undo-snap').disabled = S.busy || !H.snapUndo.length;
     q('p-undo-snap').textContent = H.snapUndo.length ? ('撤销(' + H.snapUndo.length + ')') : '撤销';
 
-    // Tab 2: 去杂裁边
+    // Tab 2: 去杂裁边（任意 ≥2px 透明空边即允许手动精裁；wasted 阈值仅用于底部自动气泡防打扰）
     const info = H.curInfo;
-    const hasWaste = !!(info && info.box && info.box.wasted);
-    const hasRawWaste = !!(info && info.box && info.box.rawBox && info.box.rawBox.wasted);
+    const hasWaste = !!(info && info.box && (info.box.canTrim || info.box.wasted));
+    const hasRawWaste = !!(info && info.box && info.box.rawBox && (info.box.rawBox.canTrim || info.box.rawBox.wasted));
     const hasDust = !!(info && info.box && (info.box.dustCount > 0 || info.box.hasGhostAlpha));
 
     q('p-dim').textContent = hasWaste ? (info.newMmW.toFixed(1) + '×' + info.newMmH.toFixed(1) + 'mm') : '';
@@ -2058,13 +2060,17 @@
       q('p-outer-stat').textContent = '请在画布选中单张图片，即可检测透明空边与角落白墨残渣。';
     } else if (hasWaste || hasDust) {
       const parts = [];
-      if (hasWaste) parts.push('空边 ' + info.oldMmW.toFixed(1) + '×' + info.oldMmH.toFixed(1) + ' → ' + info.newMmW.toFixed(1) + '×' + info.newMmH.toFixed(1) + 'mm');
+      if (hasWaste) {
+        const cutW = Math.max(0, info.box.srcW - info.box.cw);
+        const cutH = Math.max(0, info.box.srcH - info.box.ch);
+        parts.push('空边 ' + info.oldMmW.toFixed(1) + '×' + info.oldMmH.toFixed(1) + ' → ' + info.newMmW.toFixed(1) + '×' + info.newMmH.toFixed(1) + 'mm (可裁 ' + cutW + '×' + cutH + 'px)');
+      }
       if (info.box.dustCount > 0) parts.push('孤立杂点×' + info.box.dustCount);
-      else if (info.box.hasGhostAlpha) parts.push('含半透毛刺');
+      else if (info.box.hasGhostAlpha) parts.push('低透明毛刺×' + (info.box.ghostPx || 0));
       if (info.hasGray) parts.push('同步裁高度图');
       q('p-outer-stat').textContent = '检测到：' + parts.join(' · ');
     } else {
-      q('p-outer-stat').textContent = '当前选中图已干净且紧贴实边，无需裁边去杂。';
+      q('p-outer-stat').textContent = '当前选中图已干净且紧贴实边（0px 透明空边 · 0 杂点），无需裁边去杂。';
     }
 
     q('p-clean-trim').disabled = S.busy || !(hasWaste || hasDust);

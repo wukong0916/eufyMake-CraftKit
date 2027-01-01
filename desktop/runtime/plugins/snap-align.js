@@ -179,7 +179,14 @@
         body: JSON.stringify(body),
         signal: ac ? ac.signal : undefined,
       });
-      if (!resp.ok) return { _httpErr: resp.status };
+      if (!resp.ok) {
+        let errJson = null;
+        try { errJson = await resp.json(); } catch (_) {}
+        if (errJson && typeof errJson === 'object' && typeof errJson.error === 'string' && errJson.error && resp.status !== 401 && resp.status !== 403) {
+          return { ...errJson, ok: false, rejected: true, _httpStatus: resp.status };
+        }
+        return { _httpErr: resp.status, error: errJson && errJson.error ? errJson.error : '' };
+      }
       return await resp.json();
     } catch (err) {
       if (err && err.name === 'AbortError') {
@@ -1019,14 +1026,36 @@
           !targets.every(o => liveSet.has(o)) || targets.map(o => o.id).join(',') !== targetIds0) {
         return;
       }
+      const setInlineNote = (msg) => {
+        try {
+          if (UI.fields && UI.fields.diagNote) {
+            UI.fields.diagNote.textContent = msg;
+            UI.fields.diagNote.style.display = '';
+          }
+          if (UI.fields && UI.fields.diagCard) UI.fields.diagCard.hidden = false;
+        } catch (_) {}
+      };
       if (j && j._aborted) {
-        return toast('本地视觉引擎正忙（可能正在生成 3D 浮雕），请稍候再试或直接拖锚点磁吸', 3200);
+        const m = '本地视觉引擎正忙（可能正在生成 3D 浮雕），请稍候再试或直接拖锚点磁吸';
+        setInlineNote(m);
+        return toast(m, 3200);
+      }
+      if (j && (j._httpErr === 401 || j._httpErr === 403)) {
+        const m = '本地视觉桥接鉴权失败（HTTP ' + j._httpErr + '），请通过 CraftKit 启动器重连同步令牌';
+        setInlineNote(m);
+        return toast(m, 3400);
       }
       if (j && (j._netErr || j._httpErr)) {
-        return toast('二次套印需本地视觉引擎；锚点磁吸 / 微出血 / 沿边均已免引擎就绪', 3200);
+        const m = j._webLocalOnly
+          ? '网页版不支持二次套印（需桌面 Pro 本地视觉引擎）；锚点磁吸 / 微出血 / 沿边均已免引擎就绪'
+          : '未连接到本地视觉引擎（请确认 Pro 桥接服务已启动）；锚点磁吸 / 微出血 / 沿边均可直接用';
+        setInlineNote(m);
+        return toast(m, 3400);
       }
       if (!j || !j.ok || j.canApply === false || !j.matrix) {
-        return toast((j && j.error) || '未检测到已印图案的可信特征（空白底材请直接拖①②锚点磁吸）', 3400);
+        const m = (j && j.error) || '未检测到已印图案的可信特征（空白底材请改点「居中对齐」或切「拖锚点对齐」）';
+        setInlineNote(m);
+        return toast(m, 3600);
       }
       // 统一提交前变换约束复核（锁尺寸 100% 误差 <=0.2%）
       const scDiff = Math.abs((Number(j.scale) || 1) - 1);
@@ -1217,8 +1246,8 @@
       if (j && j._aborted) {
         return toast('本地视觉引擎正忙（可能正在跑浮雕），请稍候或直接拖锚点磁吸', 3000);
       }
-      if (j && j._httpErr === 401) {
-        return toast('本地视觉桥接鉴权失败（HTTP 401），请通过 CraftKit 启动器重连同步令牌', 3400);
+      if (j && (j._httpErr === 401 || j._httpErr === 403)) {
+        return toast('本地视觉桥接鉴权失败（HTTP ' + j._httpErr + '），请通过 CraftKit 启动器重连同步令牌', 3400);
       }
       if (j && (j._netErr || j._httpErr) && !j.rejected) {
         workerUnavailable = true;
@@ -2358,8 +2387,8 @@
       if (j && j._aborted) {
         return toast('本地视觉引擎正忙，请稍候或直接拖锚点磁吸', 2800);
       }
-      if (j && j._httpErr === 401) {
-        return toast('本地视觉桥接鉴权失败（HTTP 401），请通过 CraftKit 启动器重连同步令牌', 3400);
+      if (j && (j._httpErr === 401 || j._httpErr === 403)) {
+        return toast('本地视觉桥接鉴权失败（HTTP ' + j._httpErr + '），请通过 CraftKit 启动器重连同步令牌', 3400);
       }
       if (j && (j._netErr || j._httpErr) && !j.rejected) {
         workerUnavailable = true;
