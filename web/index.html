@@ -109,15 +109,18 @@
           <div class="ck-h">魔术橡皮参数</div>
           <div class="ck-field"><span>容差</span><input type="range" id="er-tol" min="0" max="120" value="28" /><b id="er-tol-v">28</b></div>
           <div class="ck-field"><span>羽化</span><input type="range" id="er-feather" min="0" max="4" value="1" /><b id="er-feather-v">1px</b></div>
+          <label class="ck-chk"><input type="checkbox" id="er-decontam" checked /> 边缘净化（PS 同款去白边/彩边溢色）</label>
+          <div class="ck-field" id="er-decontam-row"><span>净化强度</span><input type="range" id="er-decontam-amt" min="0" max="100" step="5" value="70" /><b id="er-decontam-v">70%</b></div>
           <label class="ck-chk"><input type="checkbox" id="er-contig" checked /> 仅清除相连区域（不误伤内部同色）</label>
           <div class="ck-row">
+            <button type="button" class="ck-btn" id="er-decontam-now" disabled>净化现有边缘</button>
             <button type="button" class="ck-btn" id="er-undo" disabled>撤销 (0)</button>
             <button type="button" class="ck-btn" id="er-reset" disabled>还原原图</button>
           </div>
           <div class="ck-row">
             <button type="button" class="ck-btn pri" id="er-dl" disabled>导出透明 PNG</button>
           </div>
-          <div class="ck-tip">建议切右上角「深灰 / 纯黑 / 绿幕绿 / 桃粉色」背景，一眼查出没抠干净的白边或暗边毛刺。</div>
+          <div class="ck-tip">建议切右上角「深灰 / 纯黑 / 绿幕绿 / 桃粉色」背景，一眼查出没抠干净的白边或暗边毛刺；已抠好的透明 PNG 也可直接点「净化现有边缘」。</div>
         </div>
       </aside>
       <div class="ck-stage">

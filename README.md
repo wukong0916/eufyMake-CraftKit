@@ -84,15 +84,15 @@ Follow these steps and confirm with me before risky actions:
    Auditable [`install.ps1`](./install.ps1) and [`install.sh`](./install.sh) refuse dirty/symlinked targets and enforce anti-zip-slip & optional SHA-256 verification. Do not pipe moving `main` directly — download, inspect, and run against a pinned tag:
    ```powershell
    # Windows PowerShell
-   irm https://raw.githubusercontent.com/wukong0916/eufyMake-CraftKit/v1.0.1/install.ps1 -OutFile install.ps1
+   irm https://raw.githubusercontent.com/wukong0916/eufyMake-CraftKit/v1.0.2/install.ps1 -OutFile install.ps1
    notepad .\install.ps1
-   .\install.ps1 -Repo "wukong0916/eufyMake-CraftKit" -Ref "v1.0.1"
+   .\install.ps1 -Repo "wukong0916/eufyMake-CraftKit" -Ref "v1.0.2"
    ```
    ```bash
    # macOS Terminal (Experimental)
-   curl -fsSL https://raw.githubusercontent.com/wukong0916/eufyMake-CraftKit/v1.0.1/install.sh -o install.sh
+   curl -fsSL https://raw.githubusercontent.com/wukong0916/eufyMake-CraftKit/v1.0.2/install.sh -o install.sh
    less install.sh
-   CRAFTKIT_REPO="wukong0916/eufyMake-CraftKit" CRAFTKIT_REF="v1.0.1" bash install.sh
+   CRAFTKIT_REPO="wukong0916/eufyMake-CraftKit" CRAFTKIT_REF="v1.0.2" bash install.sh
    ```
 
 </details>
@@ -150,7 +150,7 @@ Follow these steps and confirm with me before risky actions:
 | **Snapshot Vault & Recovery** (`snapshot-vault.js`) | 1-click aborted-print snapshot rescue + 3 local fixture slots (`.emsnap.json`) with SN-locked safety kernel | Lite · `⚠️ Hardware Risk` |
 | **Canvas Background Switch** (`canvas-bg.js`) | `Alt+B` / right-click 8-color edge check (checkerboard & pure black); auto-restores pure white on print/export | Lite & Web Ext · ON |
 | **Offline PSD Layer Import** (`psd-layers.js`) | Browser-local 8-bit PSD splitter (masks & layout); upgrades to PSB/16-bit/Smart Objects with Pro PS bridge | Lite & Web Ext · ON |
-| **Magic Eraser & HD Export** (`magic-eraser` / `hd-export`) | In-canvas feathered knockout with undo stack + 300–1200 DPI lossless PNG export & PS handoff | Lite & Web Ext · ON |
+| **Magic Eraser & HD Export** (`magic-eraser` / `hd-export`) | In-canvas feathered knockout with PS-style edge decontamination & undo + 300–1200 DPI lossless PNG export | Lite & Web Ext · ON |
 | **Focus View / Global Hub / Console** | Idle 3D pause, `Alt+H` focus mode, Lenticular Lab & CN/US/EU galleries, `Ctrl+Shift+P` hotkey Console | Lite · ON |
 | **Soft-White Ultra Unlock** (`soft-ultra-unlock.js`) | Removes Studio's Ultra-Quality cap on soft white (`WF`); thick reliefs risk blistering | Lite · `⚠️ OFF by default` |
 | **Heightmap Sculptor** (`magic-height.js`) | Color/contour magic wand, floating color reference, grayscale/heatmap overlays & smoothed 3D preview | Lite & Web · `🧪 OFF by default` |

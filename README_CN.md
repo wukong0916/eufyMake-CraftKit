@@ -83,15 +83,15 @@ https://github.com/wukong0916/eufyMake-CraftKit
    根目录提供 [`install.ps1`](./install.ps1)（Win）与 [`install.sh`](./install.sh)（Mac），防脏目录/符号链接/路径穿越并支持 `-ExpectedZipSha256`；不建议直接管道执行流动 `main`，请下载审阅后按固定标签运行：
    ```powershell
    # Windows PowerShell
-   irm https://raw.githubusercontent.com/wukong0916/eufyMake-CraftKit/v1.0.1/install.ps1 -OutFile install.ps1
+   irm https://raw.githubusercontent.com/wukong0916/eufyMake-CraftKit/v1.0.2/install.ps1 -OutFile install.ps1
    notepad .\install.ps1
-   .\install.ps1 -Repo "wukong0916/eufyMake-CraftKit" -Ref "v1.0.1"
+   .\install.ps1 -Repo "wukong0916/eufyMake-CraftKit" -Ref "v1.0.2"
    ```
    ```bash
    # macOS Terminal（实验性）
-   curl -fsSL https://raw.githubusercontent.com/wukong0916/eufyMake-CraftKit/v1.0.1/install.sh -o install.sh
+   curl -fsSL https://raw.githubusercontent.com/wukong0916/eufyMake-CraftKit/v1.0.2/install.sh -o install.sh
    less install.sh
-   CRAFTKIT_REPO="wukong0916/eufyMake-CraftKit" CRAFTKIT_REF="v1.0.1" bash install.sh
+   CRAFTKIT_REPO="wukong0916/eufyMake-CraftKit" CRAFTKIT_REF="v1.0.2" bash install.sh
    ```
 
 </details>
@@ -149,7 +149,7 @@ https://github.com/wukong0916/eufyMake-CraftKit
 | **快照复用与停印救回** (`snapshot-vault.js`) | 停印后一键救回台面快照 + 3 槽本地治具库（`.emsnap.json`），带 SN 强校验安全内核 | Lite · `⚠️ 硬件风险` |
 | **多色背景替换** (`canvas-bg.js`) | `Alt+B` / 右键 8 色检查背景（含半透棋盘格、纯黑底查白边），发印导出自动还原纯白 | Lite & Web 扩展 · 默认开 |
 | **免装 PS 分层拆 PSD** (`psd-layers.js`) | 浏览器纯本地解析 8-bit PSD 保留蒙版/坐标；连 Pro PS 桥升级支持 PSB/16-bit/智能对象 | Lite & Web 扩展 · 默认开 |
-| **魔术擦除 / 高清导出** (`magic-eraser` / `hd-export`) | 画布内羽化抠透明（带撤销栈）+ 300–1200 DPI 无损 PNG 导出与直连 PS | Lite & Web 扩展 · 默认开 |
+| **魔术擦除 / 高清导出** (`magic-eraser` / `hd-export`) | 画布内容差羽化抠透明 + PS 同款边缘净化（支持撤销）+ 300–1200 DPI 无损导出 | Lite & Web 扩展 · 默认开 |
 | **极速专注 / 全球社区 / 总控台** | 闲置省电、`Alt+H` 专注大画布、首页直达光栅工坊与三区画廊、`Ctrl+Shift+P` 快捷键总控 | Lite · 默认开 |
 | **软白墨超高质量解锁** (`soft-ultra-unlock.js`) | 解除官方软白墨超高质量限制（厚软白易起泡，仅按需开启） | Lite · `⚠️ 默认关闭` |
 | **浮雕高度精修** (`magic-height.js`) | 彩图/轮廓魔棒选区、独立彩图参考窗、纯灰度/叠底/热力图与 3D 实印平滑预览 | Lite & Web · `🧪 默认关闭` |

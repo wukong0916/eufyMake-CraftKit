@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.2 — Magic Eraser Edge Decontamination (PS-Style)
+
+### Enhancements
+- **Magic Eraser (`magic-eraser.js` v2.1.0 & Web Offline Companion)**: Added Photoshop-style **边缘净化 (Decontaminate Colors)** working directly alongside **容差 (Tolerance)** and **羽化 (Feather)**:
+  - **Auto-decontaminate on erase**: Enabled by default (`0–100%` strength slider, default `70%`); uses outward multi-ring foreground color diffusion (`decontaminateImageData`) + collinear foreground-to-background spill gating to eliminate white/chroma-key halos on both feathered semi-transparent fringes and 1px opaque anti-aliased rims — preserving alpha 100%, keeping solid interior pixels untouched, and protecting intentional contrasting outlines (e.g. black lineart on white backgrounds). Also runs at full resolution on 12MP–36MP reprojected images.
+  - **1-click standalone `净化边缘` / `净化现有边缘` action**: Cleans residual edge halos on already-cutout transparent PNGs without re-erasing, integrated into the undo stack.
+  - **Web Offline Companion (`web/`)**: Upgraded Magic Eraser feathering to full separable box-blur masking and synced identical edge decontamination controls & standalone button.
+- **MV3 Extension (`extension/`)**: Rebuilt `extension/dist/` (`v1.0.2`) with `magic-eraser.js` v2.1.0 included.
+
 ## v1.0.1 — Bugfix Patch
 
 ### Fixes

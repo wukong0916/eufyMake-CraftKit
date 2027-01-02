@@ -377,11 +377,264 @@
   };
 
   /* =====================================================================
-   * 2. MAGIC ERASER
+   * 2. MAGIC ERASER (with PS-style Edge Decontamination)
    * ===================================================================== */
   const erState = { name: '', orig: null, undo: [], zoom: 1 };
   const erCv = $('er-cv');
   const erCtx = erCv.getContext('2d', { willReadFrequently: true });
+
+  function boxBlurMask(src, w, h, radius) {
+    const r = radius | 0;
+    if (r <= 0) return src;
+    const tmp = new Float32Array(w * h);
+    const out = new Uint8ClampedArray(w * h);
+    const win = r * 2 + 1;
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let sum = 0;
+      for (let x = -r; x <= r; x++) sum += src[row + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) {
+        tmp[row + x] = sum / win;
+        sum -= src[row + Math.min(w - 1, Math.max(0, x - r))];
+        sum += src[row + Math.min(w - 1, Math.max(0, x + r + 1))];
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (let y = -r; y <= r; y++) sum += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (let y = 0; y < h; y++) {
+        out[y * w + x] = sum / win;
+        sum -= tmp[Math.min(h - 1, Math.max(0, y - r)) * w + x];
+        sum += tmp[Math.min(h - 1, Math.max(0, y + r + 1)) * w + x];
+      }
+    }
+    return out;
+  }
+
+  function decontaminateImageData(data, w, h, opts = {}) {
+    const strength = Math.max(0, Math.min(1, opts.strength == null ? 0.7 : +opts.strength));
+    if (strength <= 0.001 || w < 2 || h < 2) return { fixed: 0 };
+    const N = w * h;
+    const bg = opts.bgSeed || null;
+    const erasedMask = opts.erasedMask || null;
+    const maxDist = Math.max(4, Math.min(16, (opts.radius | 0) || 6));
+    const hasBg = !!(bg && bg.length >= 3);
+    const br = hasBg ? bg[0] : 0, bgc = hasBg ? bg[1] : 0, bb = hasBg ? bg[2] : 0;
+
+    const status = new Uint8Array(N);
+    let hasTarget = false;
+    for (let i = 0; i < N; i++) {
+      const a = data[(i << 2) + 3];
+      if (a === 0) status[i] = 0;
+      else if (a < 250 || (erasedMask && erasedMask[i])) { status[i] = 1; hasTarget = true; }
+      else status[i] = 3;
+    }
+
+    if (hasBg) {
+      const rimList = [];
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          const i = row + x;
+          if (status[i] !== 3) continue;
+          if ((x > 0 && status[i - 1] <= 1) || (x + 1 < w && status[i + 1] <= 1) ||
+              (y > 0 && status[i - w] <= 1) || (y + 1 < h && status[i + w] <= 1)) {
+            status[i] = 2;
+            rimList.push(i);
+          }
+        }
+      }
+      for (const i of rimList) {
+        const x = i % w, y = (i / w) | 0;
+        let sr = 0, sg = 0, sb = 0, sc = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          const rb = yy * w;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const xx = x + dx; if (xx < 0 || xx >= w) continue;
+            const ni = rb + xx;
+            if (status[ni] === 3) {
+              const np = ni << 2;
+              sr += data[np]; sg += data[np + 1]; sb += data[np + 2]; sc++;
+            }
+          }
+        }
+        if (!sc) { status[i] = 3; continue; }
+        const fr = sr / sc, fg = sg / sc, fb = sb / sc;
+        const dr = br - fr, dg = bgc - fg, db = bb - fb;
+        const d2 = dr * dr + dg * dg + db * db;
+        if (d2 < 400) { status[i] = 3; continue; }
+        const p = i << 2;
+        const cr = data[p] - fr, cg = data[p + 1] - fg, cb = data[p + 2] - fb;
+        const t = (cr * dr + cg * dg + cb * db) / d2;
+        if (t > 0.14 && t < 0.99) {
+          const er = cr - t * dr, eg = cg - t * dg, eb = cb - t * db;
+          if (er * er + eg * eg + eb * eb <= Math.max(784, 0.09 * d2)) {
+            status[i] = 5; hasTarget = true; continue;
+          }
+        }
+        status[i] = 3;
+      }
+    }
+
+    if (!hasTarget) return { fixed: 0 };
+
+    const fgR = new Uint8Array(N), fgG = new Uint8Array(N), fgB = new Uint8Array(N);
+    let frontier = [];
+    let seedCount = 0;
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        const i = row + x;
+        if (status[i] !== 3) continue;
+        const p = i << 2;
+        fgR[i] = data[p]; fgG[i] = data[p + 1]; fgB[i] = data[p + 2];
+        seedCount++;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          const rb = yy * w;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const xx = x + dx; if (xx < 0 || xx >= w) continue;
+            const ni = rb + xx;
+            if (status[ni] === 1) { status[ni] = 6; frontier.push(ni); }
+            else if (status[ni] === 5) { status[ni] = 7; frontier.push(ni); }
+          }
+        }
+      }
+    }
+
+    if (!seedCount) {
+      const weak = [];
+      for (let i = 0; i < N; i++) {
+        if (status[i] === 1 && data[(i << 2) + 3] >= 180 && !(erasedMask && erasedMask[i])) {
+          const p = i << 2;
+          fgR[i] = data[p]; fgG[i] = data[p + 1]; fgB[i] = data[p + 2];
+          status[i] = 3; weak.push(i);
+        }
+      }
+      for (const i of weak) {
+        const x = i % w, y = (i / w) | 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          const rb = yy * w;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const xx = x + dx; if (xx < 0 || xx >= w) continue;
+            const ni = rb + xx;
+            if (status[ni] === 1) { status[ni] = 6; frontier.push(ni); }
+          }
+        }
+      }
+    }
+
+    const targets = [];
+    for (let step = 1; step <= maxDist && frontier.length; step++) {
+      const flen = frontier.length;
+      const batchR = new Uint8Array(flen), batchG = new Uint8Array(flen), batchB = new Uint8Array(flen);
+      const nextFrontier = [];
+      for (let fi = 0; fi < flen; fi++) {
+        const i = frontier[fi];
+        const x = i % w, y = (i / w) | 0;
+        let wr = 0, wg = 0, wb = 0, wsum = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          const rb = yy * w;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const xx = x + dx; if (xx < 0 || xx >= w) continue;
+            const ni = rb + xx;
+            const st = status[ni];
+            if (st === 3 || st === 4 || st === 8) {
+              const wt = (dx === 0 || dy === 0) ? 2 : 1;
+              wr += fgR[ni] * wt; wg += fgG[ni] * wt; wb += fgB[ni] * wt; wsum += wt;
+            }
+          }
+        }
+        if (wsum > 0) {
+          batchR[fi] = Math.round(wr / wsum);
+          batchG[fi] = Math.round(wg / wsum);
+          batchB[fi] = Math.round(wb / wsum);
+        } else {
+          const p = i << 2;
+          batchR[fi] = data[p]; batchG[fi] = data[p + 1]; batchB[fi] = data[p + 2];
+        }
+      }
+      for (let fi = 0; fi < flen; fi++) {
+        const i = frontier[fi];
+        fgR[i] = batchR[fi]; fgG[i] = batchG[fi]; fgB[i] = batchB[fi];
+        status[i] = status[i] === 7 ? 8 : 4;
+        targets.push(i);
+        if (step < maxDist) {
+          const x = i % w, y = (i / w) | 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const yy = y + dy; if (yy < 0 || yy >= h) continue;
+            const rb = yy * w;
+            for (let dx = -1; dx <= 1; dx++) {
+              if (!dx && !dy) continue;
+              const xx = x + dx; if (xx < 0 || xx >= w) continue;
+              const ni = rb + xx;
+              if (status[ni] === 1) { status[ni] = 6; nextFrontier.push(ni); }
+              else if (status[ni] === 5) { status[ni] = 7; nextFrontier.push(ni); }
+            }
+          }
+        }
+      }
+      frontier = nextFrontier;
+    }
+
+    let fixed = 0;
+    for (const i of targets) {
+      const p = i << 2;
+      const a = data[p + 3];
+      if (a === 0) continue;
+      const r0 = data[p], g0 = data[p + 1], b0 = data[p + 2];
+      const tr = fgR[i], tg = fgG[i], tb = fgB[i];
+      let wMix = 0;
+      if (erasedMask && erasedMask[i]) {
+        wMix = Math.min(1, strength * 1.35);
+      } else if (status[i] === 8 && hasBg) {
+        const ddr = br - tr, ddg = bgc - tg, ddb = bb - tb;
+        const dd2 = ddr * ddr + ddg * ddg + ddb * ddb;
+        if (dd2 > 400) {
+          const ccr = r0 - tr, ccg = g0 - tg, ccb = b0 - tb;
+          const tt = (ccr * ddr + ccg * ddg + ccb * ddb) / dd2;
+          const eer = ccr - tt * ddr, eeg = ccg - tt * ddg, eeb = ccb - tt * ddb;
+          const rPerp = Math.sqrt((eer * eer + eeg * eeg + eeb * eeb) / dd2);
+          const gate = Math.max(0, Math.min(1, (tt - 0.10) / 0.16)) *
+            Math.max(0, Math.min(1, 1 - (rPerp - 0.16) / 0.30));
+          wMix = strength * gate * 0.92;
+        }
+      } else if (hasBg) {
+        const sdr = br - tr, sdg = bgc - tg, sdb = bb - tb;
+        const sd2 = sdr * sdr + sdg * sdg + sdb * sdb;
+        const wAlpha = Math.pow(1 - a / 255, 0.55);
+        let gateSemi = 0, ttSemi = 0;
+        if (sd2 > 256) {
+          const scr = r0 - tr, scg = g0 - tg, scb = b0 - tb;
+          ttSemi = (scr * sdr + scg * sdg + scb * sdb) / sd2;
+          const ser = scr - ttSemi * sdr, seg = scg - ttSemi * sdg, seb = scb - ttSemi * sdb;
+          const rPerpSemi = Math.sqrt((ser * ser + seg * seg + seb * seb) / sd2);
+          gateSemi = Math.max(0, Math.min(1, (ttSemi - 0.04) / 0.14)) *
+            Math.max(0, Math.min(1, 1 - (rPerpSemi - 0.18) / 0.38));
+        }
+        wMix = strength * Math.min(1, Math.max(gateSemi, wAlpha * (ttSemi > 0.02 ? 0.95 : 0.45)));
+      } else {
+        wMix = strength * Math.min(1, Math.pow(1 - a / 255, 0.45) * 1.15);
+      }
+      if (wMix > 0.005) {
+        const nr = Math.round(r0 + (tr - r0) * wMix);
+        const ng = Math.round(g0 + (tg - g0) * wMix);
+        const nb = Math.round(b0 + (tb - b0) * wMix);
+        if (nr !== r0 || ng !== g0 || nb !== b0) {
+          data[p] = nr; data[p + 1] = ng; data[p + 2] = nb;
+          fixed++;
+        }
+      }
+    }
+    return { fixed };
+  }
 
   async function loadEraserFile(files) {
     const f = files && files[0];
@@ -396,18 +649,25 @@
     erCtx.drawImage(img, 0, 0);
     erState.orig = erCtx.getImageData(0, 0, erCv.width, erCv.height);
     $('er-empty').hidden = true;
-    $('er-dl').disabled = $('er-reset').disabled = false;
+    $('er-dl').disabled = $('er-reset').disabled = $('er-decontam-now').disabled = false;
     updateErUndo();
   }
   function updateErUndo() {
     $('er-undo').disabled = erState.undo.length === 0;
     $('er-undo').textContent = `撤销 (${erState.undo.length})`;
   }
+  function syncErDecontamUi() {
+    const on = $('er-decontam').checked;
+    $('er-decontam-amt').disabled = !on;
+    $('er-decontam-row').style.opacity = on ? '' : '0.5';
+  }
   wireDrop($('er-drop'), loadEraserFile);
   wireDrop($('er-wrap'), loadEraserFile);
   $('er-file').onchange = (e) => { loadEraserFile(e.target.files); e.target.value = ''; };
   $('er-tol').oninput = (e) => { $('er-tol-v').textContent = e.target.value; };
   $('er-feather').oninput = (e) => { $('er-feather-v').textContent = e.target.value + 'px'; };
+  $('er-decontam').onchange = syncErDecontamUi;
+  $('er-decontam-amt').oninput = (e) => { $('er-decontam-v').textContent = e.target.value + '%'; };
   $('er-fit').onclick = () => { erState.zoom = 1; erCv.style.transform = ''; };
   $('er-wrap').addEventListener('wheel', (e) => {
     if (!erState.orig) return;
@@ -423,17 +683,19 @@
     const sy = Math.floor((ev.clientY - r.top) * (erCv.height / r.height));
     if (sx < 0 || sy < 0 || sx >= erCv.width || sy >= erCv.height) return;
     const imgData = erCtx.getImageData(0, 0, erCv.width, erCv.height);
-    erState.undo.push(new ImageData(new Uint8ClampedArray(imgData.data), imgData.width, imgData.height));
-    if (erState.undo.length > 20) erState.undo.shift();
-
     const { width: w, height: h, data: d } = imgData;
     const idx0 = (sy * w + sx) * 4;
     if (d[idx0 + 3] < 8) return;
+    erState.undo.push(new ImageData(new Uint8ClampedArray(d), w, h));
+    if (erState.undo.length > 20) erState.undo.shift();
+
     const tr = d[idx0], tg = d[idx0 + 1], tb = d[idx0 + 2];
     const tol = +$('er-tol').value;
     const tol2 = tol * tol * 3;
     const contig = $('er-contig').checked;
     const feather = +$('er-feather').value;
+    const wantDecontam = $('er-decontam').checked;
+    const decontamAmt = +$('er-decontam-amt').value;
     const hit = new Uint8Array(w * h);
 
     if (contig) {
@@ -462,28 +724,51 @@
       }
     }
     let erased = 0;
+    const alphaMask = new Uint8ClampedArray(w * h);
     for (let p = 0; p < w * h; p++) {
-      if (hit[p]) { d[p * 4 + 3] = 0; erased++; }
+      if (hit[p]) { alphaMask[p] = 255; erased++; }
     }
-    if (feather > 0) {
-      // Softly feather 1-4px boundary adjacent to erased pixels
-      for (let pass = 0; pass < feather; pass++) {
-        const factor = (pass + 1) / (feather + 1);
-        for (let y = 1; y < h - 1; y++) {
-          for (let x = 1; x < w - 1; x++) {
-            const p = y * w + x;
-            if (hit[p] || d[p * 4 + 3] === 0) continue;
-            if (hit[p - 1] || hit[p + 1] || hit[p - w] || hit[p + w]) {
-              d[p * 4 + 3] = Math.round(d[p * 4 + 3] * factor);
-            }
-          }
-        }
-      }
+    const softMask = feather > 0 ? boxBlurMask(alphaMask, w, h, feather) : alphaMask;
+    for (let p = 0; p < w * h; p++) {
+      const m = softMask[p];
+      if (m > 0) d[p * 4 + 3] = Math.round(d[p * 4 + 3] * (1 - m / 255));
+    }
+    let fixed = 0;
+    if (wantDecontam && decontamAmt > 0 && erased > 0) {
+      fixed = decontaminateImageData(d, w, h, {
+        strength: decontamAmt / 100,
+        bgSeed: [tr, tg, tb],
+        erasedMask: hit,
+        radius: Math.max(4, feather * 2 + 4),
+      }).fixed;
     }
     erCtx.putImageData(imgData, 0, 0);
     updateErUndo();
-    toast(`已抠除 ${erased.toLocaleString()} 像素`);
+    toast(fixed > 0
+      ? `已抠除 ${erased.toLocaleString()} 像素 · 已净化 ${fixed.toLocaleString()} 边缘像素`
+      : `已抠除 ${erased.toLocaleString()} 像素`);
   });
+  $('er-decontam-now').onclick = () => {
+    if (!erState.orig) return;
+    const amt = +$('er-decontam-amt').value;
+    if (amt <= 0) { toast('请先将净化强度调至大于 0%'); return; }
+    const imgData = erCtx.getImageData(0, 0, erCv.width, erCv.height);
+    const snap = new ImageData(new Uint8ClampedArray(imgData.data), imgData.width, imgData.height);
+    const feather = +$('er-feather').value;
+    const res = decontaminateImageData(imgData.data, imgData.width, imgData.height, {
+      strength: amt / 100,
+      radius: Math.max(5, feather * 2 + 4),
+    });
+    if (!res.fixed) {
+      toast('未检测到可净化的半透明边缘（请先抠除背景或载入透明 PNG）');
+      return;
+    }
+    erState.undo.push(snap);
+    if (erState.undo.length > 20) erState.undo.shift();
+    erCtx.putImageData(imgData, 0, 0);
+    updateErUndo();
+    toast(`已净化边缘溢色（优化 ${res.fixed.toLocaleString()} 像素）`);
+  };
   $('er-undo').onclick = () => {
     const prev = erState.undo.pop();
     if (prev) { erCtx.putImageData(prev, 0, 0); updateErUndo(); }
